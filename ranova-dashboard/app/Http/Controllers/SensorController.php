@@ -19,10 +19,10 @@ class SensorController extends Controller
         $isEsp32Online = false;
 
         if ($sensorUpdatedAt > 1700000000) {
-            $isEsp32Online = ((now()->timestamp - $sensorUpdatedAt) <= 75);
+            $isEsp32Online = ((now()->timestamp - $sensorUpdatedAt) <= 45);
         } else {
             $latestPowerCheck = PowerReading::latest('recorded_at')->first();
-            if ($latestPowerCheck && $latestPowerCheck->recorded_at && $latestPowerCheck->recorded_at->diffInSeconds(now()) <= 75) {
+            if ($latestPowerCheck && $latestPowerCheck->recorded_at && $latestPowerCheck->recorded_at->diffInSeconds(now()) <= 45) {
                 $isEsp32Online = true;
             } elseif (cache()->get('esp32_last_heartbeat', false)) {
                 $isEsp32Online = true;
@@ -32,7 +32,6 @@ class SensorController extends Controller
         // Hanya catat telemetri ke database jika ESP32 aktif online
         if ($isEsp32Online && !empty($firebaseData['sensors'])) {
             $firebase->recordSensorReadings($firebaseData['sensors']);
-            cache()->put('esp32_last_heartbeat', true, 75);
         }
 
         $latestPower = PowerReading::latest('recorded_at')->first();

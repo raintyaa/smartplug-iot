@@ -982,8 +982,12 @@
                 }
 
                 // JIKA MQTT TIDAK AKTIF / TERPUTUS (Fallback Polling Mode):
-                // 1. Cek Apakah ESP32 Sedang Offline (Steker dicabut)
-                if (data.is_esp32_online === false) {
+                // 1. Cek Apakah ESP32 Sedang Offline (Steker dicabut atau telemetri basi > 45s)
+                const sensorAge = (data.sensors?.updated_at > 1700000000)
+                    ? (Math.floor(Date.now() / 1000) - data.sensors.updated_at)
+                    : 999;
+
+                if (data.is_esp32_online === false || sensorAge > 45) {
                     setEsp32Offline();
                     scheduleNextDashboardPoll(dashboardBackoffMs);
                     return;
