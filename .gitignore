@@ -21,6 +21,7 @@ node_modules/
 .npm/
 .pnpm-store/
 vendor/
+!**/public/vendor/
 
 # 3. Microsoft Office Temporary & Lock Files (Saat Word/Excel Dibuka)
 ~$*
