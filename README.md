@@ -1,206 +1,162 @@
-# Sistem Smart Plug Berbasis ESP32 Terintegrasi QRIS Payment Gateway dan Monitoring Daya Listrik
+# RANOVA Smart Plug — Sistem Stop Kontak Cerdas Multi-Slot Berbasis ESP32, QRIS, dan Hybrid MQTT
 
-Proyek akhir mata kuliah Internet of Things (Semester 5) & Ubiquitous Computing untuk otomatisasi dan monetisasi stop kontak listrik menggunakan pembayaran QRIS berbasis mikrokontroler ESP32, sensor daya listrik, sensor suhu keselamatan, protokol komunikasi terstandar, dan web dashboard monitoring realtime.
+Proyek akhir mata kuliah **Internet of Things (Semester 5)** untuk otomatisasi dan monetisasi stop kontak listrik komersial 3-slot berbasis mikrokontroler **ESP32 (FreeRTOS Dual-Core)**, integrasi pembayaran **QRIS Mayar**, arsitektur komunikasi **Hybrid Full-MQTT (EMQX Cloud TLS/WSS) + Firebase RTDB Fallback**, proteksi suhu otomatis, dan **Web Dashboard Operator Laravel (Offline-First)**.
 
----
-
-## Gambaran Umum Sistem dan Alur Interaksi Pengguna
-
-Sistem dirancang dengan alur interaksi fisik ke digital (*Physical-to-Digital Seamless Flow*):
-1. **Pilih Slot (Tombol Fisik):** Pengguna menekan salah satu dari 3 tombol metal di alat (Slot 1, 2, atau 3).
-2. **Indikasi Lokal:** ESP32 mendeteksi tombol yang ditekan:
-   * Lampu LED ring pada tombol yang dipilih mulai **berkedip (*blinking*)**.
-   * Layar LCD 16x2 menampilkan teks: `"SLOT X TERPILIH"` dan `"SILAKAN SCAN QR"`.
-   * ESP32 mencatat status sementara di Firebase (`active_selection: { slot: X, status: "WAITING_PAYMENT" }`).
-3. **Scan QRIS:** Pengguna memindai stiker QRIS resmi Mayar pada bodi alat menggunakan aplikasi m-banking atau e-wallet (BCA Mobile, Mandiri Livin, GoPay, OVO, Dana, ShopeePay, dll.).
-4. **Input Nominal dan Bayar:** Pengguna memasukkan nominal penggunaan yang diinginkan (kelipatan Rp 1.000 = 15 menit sewa).
-5. **Aktivasi Otomatis (Relay & LED):**
-   * Server Mayar memverifikasi pembayaran dan memicu webhook ke Vercel Serverless Function (`api/webhook.js`).
-   * Webhook Vercel menghitung durasi waktu dan memperbarui status slot di Firebase Realtime Database menjadi `ACTIVE`.
-   * ESP32 merespons instan: Relay stop kontak terpilih otomatis **ON** dan lampu LED ring tombol berubah dari berkedip menjadi **menyala solid**.
-   * Layar LCD 16x2 menampilkan konfirmasi visual: `"BAYAR BERHASIL"` dan `"SLOT X AKTIF"` selama 4 detik, lalu otomatis kembali ke mode **Standby** (`"RANOVA PLUG / Tekan Tombol..."`) agar pengguna lain dapat langsung menyewa slot berikutnya tanpa terganggu.
-   * Sisa durasi waktu pemakaian (*countdown timer*) dan telemetri daya (*Watt, kWh, Rupiah*) untuk ketiga stop kontak dipantau secara terpusat melalui **Web Dashboard Realtime**.
-6. **Proteksi & Monitoring:** Selama aktif, sensor PZEM-004T memantau konsumsi daya listrik (Watt/kWh) dan sensor DHT22 memantau suhu internal box demi keselamatan (*closed-loop safety*).
+* **Mata Kuliah:** Internet of Things (IoT) — Semester 5
+* **Dosen Pengampu:** Suhardi, S.T., M.Eng.
+* **Tim Pengembang:**
+  * Muhammad Zaki Rakha Bahy (`H1051241066`)
+  * Reza Kurniawan (`H1051241016`)
 
 ---
 
-## Integrasi Pembayaran QRIS Dinamis
+## Ringkasan Komponen dan Hasil Proyek (Deliverables)
 
-Sistem menggunakan **Mayar Payment Gateway (Mayar.id)** sebagai infrastruktur utama pemrosesan transaksi QRIS otomatis secara *event-driven*:
+Seluruh luaran yang dibangun dan terintegrasi dalam proyek ini mencakup:
 
-### Alur Transaksi Payment Gateway (Mayar QRIS Dinamis)
-1. Pengguna menekan tombol fisik slot yang ingin disewa pada stasiun pengisian daya.
-2. Pengguna memindai stiker QRIS resmi Mayar pada bodi alat dengan aplikasi m-banking atau e-wallet (BCA Mobile, Mandiri Livin, GoPay, OVO, Dana, ShopeePay, dll.).
-3. Pengguna menginput dan membayar nominal sewa yang diinginkan (kelipatan Rp 1.000 = 15 menit).
-4. Server Mayar memverifikasi pembayaran sukses dan memicu callback **HTTP POST Webhook** ke Vercel Serverless Function (`api/webhook.js`).
-5. Vercel menghitung durasi waktu sewa secara proporsional dan mengupdate status slot di **Firebase Realtime Database** menjadi `ACTIVE`.
-6. ESP32 mendeteksi perubahan status secara realtime: Relay stop kontak ON, LED ring menyala solid, dan beban listrik menyala otomatis.
-
-* **Status:** **Production Active dan Terintegrasi Penuh** (Telah teruji sukses end-to-end dengan transaksi riil dan aktivasi beban nyata charger laptop).
+1. **Prototipe Hardware Smart Plug 3-Slot:** Stasiun pengisian daya fisik berbasis ESP32 DevKit V1, modul relay 4-channel (3 aktif + 1 spare), 3 tombol metal 16mm dengan LED ring indikator, LCD 16x2 I2C, sensor daya PZEM-004T v3.0, sensor suhu DHT22, dan 3 stop kontak Broco Inbow dalam casing enclosure vertikal.
+2. **Firmware ESP32 Dual-Core FreeRTOS ([`firmware/smartplug_3slot/smartplug_3slot.ino`](firmware/smartplug_3slot/smartplug_3slot.ino)):** Mengelola antarmuka lokal pada Core 0 (LCD, LED, software debounce 50 ms) dan komunikasi jaringan, sensor, timer sewa, serta proteksi termal pada Core 1.
+3. **Cloud Serverless Webhook ([`api/webhook.js`](api/webhook.js)):** Endpoint Node.js di Vercel untuk menerima callback pembayaran QRIS Mayar, menghitung durasi sewa dari tarif dinamis, mengirim perintah `START` via EMQX MQTT dalam hitungan sub-detik, dan mencatat histori transaksi ke Firebase RTDB.
+4. **Web Dashboard Operator ([`ranova-dashboard/`](ranova-dashboard/)):** Aplikasi Laravel 13 + MySQL + MQTT WebSocket (`mqtt.min.js`) dengan autentikasi login operator, monitoring realtime 3 slot, grafik telemetri sensor (Chart.js), kontrol manual bypass kontinu dan emergency shutdown, riwayat transaksi, laporan laba bersih terhadap tarif PLN, pengaturan tarif dinamis, serta seluruh aset frontend dilokalkan (*offline-first*) di `public/vendor/`.
+5. **Launcher Server & Akses Jarak Jauh ([`ranova.bat`](ranova.bat)):** Script interaktif untuk menjalankan dashboard secara lokal (`http://127.0.0.1:8000/login`) maupun publik terenkripsi HTTPS menggunakan **Cloudflare Tunnel** (`trycloudflare.com`).
+6. **Landing Page Portofolio Web ([`index.html`](index.html) & [`web/`](web/)):** Halaman web statis di GitHub Pages (`https://raintyaa.github.io/smartplug-iot/`) yang menampilkan spesifikasi sistem, model tarif, alur kerja, dan simulasi interaktif kondisi Smart Plug.
+7. **Materi Presentasi Final (PPT 11 Slide):** Outline presentasi final pada [`docs/PRESENTASI_FINAL_RANOVA.md`](docs/PRESENTASI_FINAL_RANOVA.md), paket slide presentasi 16:9, serta aset visual (`docs/Title Logo.png` dan `docs/RANOVA QRIS.png`).
+8. **Dokumentasi Teknis & Diagram Interaktif ([`docs/`](docs/)):** Diagram arsitektur, sequence transaksi, dan state machine interaktif berbasis HTML mandiri (`docs/diagrams/`), panduan wiring fisik (`docs/WIRING_GUIDE.md`), spesifikasi state machine (`docs/SYSTEM_LOGIC.md`), panduan server lokal (`docs/PANDUAN_LOCAL_SERVER.md`), catatan integrasi (`docs/INTEGRATION_LOG_AND_TROUBLESHOOTING.md`), dan laporan audit operasional (`docs/SYSTEM_AUDIT_REPORT.md`).
 
 ---
 
-## Pemetaan Protokol Komunikasi (Ubiquitous Computing dan IoT)
+## Arsitektur Sistem Final (Hybrid Full-MQTT + Dual-Path Fallback)
+
+Sistem menggunakan arsitektur **Hybrid Full-MQTT** sebagai jalur kontrol dan telemetri utama berlatensi rendah, dikombinasikan dengan **Firebase Realtime Database (RTDB)** sebagai penyimpan histori transaksi, konfigurasi tarif dinamis, serta jalur redundansi (*fallback*):
+
+```text
+[Tombol Fisik / Sensor PZEM & DHT22]
+                │
+                ▼
+     [ESP32 DevKit V1 — FreeRTOS]
+      ├── Core 0: LCD 16x2 I2C, LED Ring, Software Debounce 50ms
+      └── Core 1: MQTT TLS (8883), Sensor Loop, Timer, Thermal Hysteresis
+                │                              ▲
+                │ MQTTS TLS (8883)             │ HTTP Fallback & Sync
+                ▼                              ▼
+    [EMQX Cloud Serverless Broker]    [Firebase Realtime Database]
+      ├── ranova/device_001/status (LWT)       ▲
+      ├── ranova/device_001/telemetry          │ Audit, Tarif Dinamis & Histori
+      ├── ranova/device_001/selection          │
+      └── ranova/device_001/command ◄── [Vercel Serverless Webhook (api/webhook.js)]
+                │                                        ▲
+                │ WSS (8084)                             │ HTTP POST Callback
+                ▼                                        │
+ [Web Dashboard Operator — Laravel 13]        [Mayar QRIS Payment Gateway]
+  ├── MySQL (XAMPP) & Offline Vendor Assets              ▲
+  └── Cloudflare Tunnel (ranova.bat)                     │ Scan QRIS (E-Wallet / m-Banking)
+                                                    [Pengguna]
+```
+
+### Topik MQTT (`EMQX Cloud Serverless`)
+| Topik | Arah | Fungsi |
+|---|---|---|
+| `ranova/device_001/status` | ESP32 -> Broker -> Dashboard | Status online/offline perangkat dengan **Last Will & Testament (LWT)** untuk mendeteksi steker dicabut seketika |
+| `ranova/device_001/telemetry` | ESP32 -> Broker -> Dashboard | Streaming realtime tegangan (V), arus (A), daya (W), energi (kWh), suhu (°C), kelembaban (%), dan status 3 slot setiap 3 detik |
+| `ranova/device_001/selection` | ESP32 -> Broker (Retained) | Mencatat slot yang sedang menunggu pembayaran (`WAITING_PAYMENT`) saat tombol ditekan |
+| `ranova/device_001/command` | Webhook / Dashboard -> ESP32 | Perintah downlink `START` (sewa otomatis atau admin bypass kontinu), `STOP` per slot, dan `EMERGENCY_STOP` |
+
+---
+
+## Alur Interaksi Pengguna & Pembayaran QRIS Dinamis
+
+Sistem dirancang dengan alur *Physical-to-Digital* yang otomatis dan teruji secara end-to-end dengan **Mayar Payment Gateway (Mayar.id)**:
+
+1. **Pilih Slot (Tombol Fisik):** Pengguna menekan salah satu dari 3 tombol metal di alat (Slot 1, 2, atau 3) yang berstatus `STANDBY`.
+2. **Indikasi Lokal & Lock Transaksi:**
+   * Lampu LED ring tombol terpilih mulai **berkedip** (interval 400 ms) dan tombol slot lain dikunci sementara (*mutex*) hingga pembayaran selesai, dibatalkan, atau melewati batas waktu 5 menit (`300 detik`).
+   * LCD 16x2 menampilkan nomor slot terpilih dan instruksi pemindaian QRIS.
+   * ESP32 mengirim status `WAITING_PAYMENT` ke topik retained MQTT (`ranova/device_001/selection`) dan menyinkronkannya ke Firebase RTDB (`system/active_selection`).
+3. **Scan & Bayar QRIS:** Pengguna memindai stiker QRIS resmi Mayar pada bodi alat melalui m-banking atau e-wallet, lalu menginput nominal sesuai durasi yang diinginkan (default kelipatan Rp 1.000 = 15 menit, dapat diubah dari menu Pengaturan Dashboard).
+4. **Verifikasi Webhook & Aktivasi Sub-Detik:**
+   * Mayar mengirim HTTP POST webhook ke Vercel Serverless Function (`api/webhook.js`).
+   * Webhook membaca konfigurasi tarif dinamis di Firebase (`config/pricing`), menghitung durasi sewa, dan langsung mem-publish perintah `START` ke topik `ranova/device_001/command` di broker EMQX.
+   * Webhook juga mencatat status `ACTIVE` dan histori transaksi ke Firebase RTDB (sekaligus berfungsi sebagai *dual-path fallback* apabila koneksi MQTT pada ESP32 mengalami fluktuasi sementara).
+5. **Relay ON & Monitoring Realtime:**
+   * ESP32 menyalakan relay stop kontak terpilih secara instan, mengubah LED ring menjadi menyala solid, dan menampilkan konfirmasi sukses di LCD selama 3,5 detik.
+   * Dashboard operator memperbarui status slot, hitung mundur waktu sewa, grafik daya listrik, dan ringkasan finansial secara langsung melalui koneksi WebSocket MQTT (`WSS 8084`) tanpa muat ulang halaman.
+6. **Penghentian Otomatis / Manual:**
+   * Saat durasi habis atau pengguna menekan tombol fisik slot aktif untuk *early stop* (debounce software 50 ms), relay langsung dimatikan dan status kembali ke `STANDBY`.
+   * Operator juga dapat mengaktifkan **Mode Manual Bypass Kontinu** (`duration == 0`, tanpa batas waktu), mematikan slot tertentu, atau memicu **Emergency Shutdown** dari dashboard.
+
+---
+
+## Pemetaan Protokol Komunikasi
 
 | Lapisan (Layer) | Protokol | Implementasi pada Sistem |
 |---|---|---|
-| **Hardware Bus** | **UART (Serial2)** | Komunikasi serial data PZEM-004T (GPIO 16/17, 9600 bps) |
-| | **I2C (Wire)** | Komunikasi display LCD 16x2 (GPIO 21 SDA, GPIO 22 SCL) |
-| | **1-Wire Digital** | Komunikasi pembacaan sensor suhu DHT22 (GPIO 4) |
-| **Wireless LAN** | **IEEE 802.11 b/g/n** | Koneksi nirkabel Wi-Fi 2.4 GHz ESP32 ke Internet |
-| **Cloud & API** | **HTTPS (TLS/SSL)** | Enkripsi data komunikasi web pembayaran dan dashboard |
-| | **REST API & Webhook**| Transmisi status pembayaran ke backend / Firebase |
-| | **WebSocket / MQTT** | Sinkronisasi data realtime dua arah ke ESP32 dan Dashboard |
+| **Hardware Bus** | **UART (Serial2)** | Komunikasi Modbus RTU sensor daya PZEM-004T (`GPIO 16/17`, 9600 bps) |
+| | **I2C (Wire)** | Komunikasi display LCD 16x2 (`GPIO 21` SDA, `GPIO 22` SCL, alamat `0x27`) |
+| | **1-Wire Digital** | Pembacaan sensor suhu & kelembaban DHT22 (`GPIO 4`) |
+| **Wireless LAN** | **IEEE 802.11 b/g/n** | Koneksi Wi-Fi 2.4 GHz ESP32 ke internet |
+| **Messaging & Realtime** | **MQTTS (TLS 8883)** | Komunikasi terenkripsi ESP32 & Vercel Webhook ke broker EMQX Cloud |
+| | **MQTT over WSS (8084)** | Streaming telemetri dan kontrol dua arah pada Web Dashboard Operator |
+| **Cloud & Web** | **HTTPS (TLS/SSL)** | Komunikasi webhook Mayar, Firebase RTDB fallback, dan Cloudflare Tunnel |
+| | **REST API & Webhook** | Callback pembayaran Mayar ke Vercel Serverless Function dan sinkronisasi RTDB |
 
 ---
 
-## Spesifikasi Komponen (Final Bill of Materials dan Enclosure)
+## Spesifikasi Hardware & Enclosure
 
 ### Hardware Utama
-* **Mikrokontroler:** ESP32 DevKit V1 30-Pin (WiFi 2.4 GHz)
-* **Aktuator:** Modul Relay 4-Channel 5V Optocoupler (Active LOW)
-* **Sensor 1 (Daya Listrik):** **PZEM-004T V3.0 / V4.0 100A** dengan Koil CT (Pin Header 4-Pin, Modbus RTU via UART)
-  * Mengukur: Tegangan (V), Arus (A), Daya (W), Energi (kWh), Frekuensi (Hz), Power Factor
-  * Fungsi: Monitoring konsumsi daya total stasiun, analisis biaya listrik PLN, dan deteksi kondisi tanpa beban (*idle / unplugged*) dengan notifikasi visual di web dashboard operator.
-* **Sensor 2 (Suhu & Kelembaban):** **DHT22 Modul 3-Pin** (Built-in Pull-Up Resistor)
-  * Mengukur: Suhu (°C) dan Kelembaban (%)
-  * Fungsi: Proteksi keselamatan terhadap overheating di dalam casing (emergency shutdown jika suhu >= 42°C dengan auto-recovery < 37°C)
-* **Antarmuka Tombol & Indikator:** 3 unit **Metal Push Button 16mm Self-Reset (Momentary) 5V LED Ring** (Tombol fisik dan lampu status terintegrasi menjadi satu unit per stop kontak)
-* **Display Lokal:** Modul LCD 16x2 Karakter dengan I2C Backpack tersolder (PCFL8574)
+* **Mikrokontroler:** ESP32 DevKit V1 30-Pin (Dual-Core FreeRTOS, Wi-Fi 2.4 GHz)
+* **Aktuator:** Modul Relay 4-Channel 5V Optocoupler (Active-LOW: 3 channel stop kontak + 1 channel spare)
+* **Sensor Daya Listrik:** **PZEM-004T v3.0 100A** dengan Koil CT (mengukur Tegangan V, Arus A, Daya W, Energi kWh, Frekuensi Hz, Power Factor)
+* **Sensor Suhu & Kelembaban:** **DHT22 Modul 3-Pin** (proteksi termal histeresis `>= 42°C` pause, `< 37°C` auto-recovery)
+* **Antarmuka Tombol & Indikator:** 3 unit **Metal Push Button 16mm Momentary 5V LED Ring**
+* **Display Lokal:** Modul LCD 16x2 Karakter dengan I2C Backpack (`PCF8574`, alamat `0x27`)
 * **Catu Daya DC:** Switching Power Supply 5V (3A - 5A)
 
 ### Kelistrikan AC 220V & Pengaman
-* **Stop Kontak:** 3 unit **Broco Alleg C154-11 Inbow Flush-Mount (80 x 80 mm)** dengan pin Arde/Ground
+* **Stop Kontak:** 3 unit **Broco Alleg C154-11 Inbow Flush-Mount (80 x 80 mm)** dengan pin Ground
 * **Steker Listrik:** 1 unit **Steker Arde Bulat Dutron DV-SAB-01 (10A/16A 250V SNI)**
-* **Kabel Daya AC:** **NYMHY 3x1.5mm²** (3-Core Serabut: Fasa/Coklat, Netral/Biru, Ground/Kuning-Hijau)
-* **Pengaman:** Fuse Holder Panel Mount + Sekring Kaca AC 5A/10A
-* **Distribusi:** Terminal Block Sambungan Kabel AC / Wago Connector
-* **Cable Gland:** PG13.5 (Pengunci kabel masuk pada sisi bawah box)
+* **Kabel Daya AC:** **NYMHY 3x1.5mm²** (Fasa/Coklat, Netral/Biru, Ground/Kuning-Hijau)
+* **Pengaman & Distribusi:** Fuse Holder Panel Mount + Sekring Kaca AC 5A/10A, WAGO Connector, Cable Gland PG13.5
 
-### Spesifikasi Casing & Desain Enclosure
-* **Tipe Casing:** Kayu Triplek / Plywood Tebal 9mm – 12mm (Finishing Amplas, Cat/Pernis, atau Lapisan HPL)
-* **Dimensi Box:** **~220 x 300 x 100 mm** (Orientasi **Vertikal**)
-* **Desain Ergonomi & Maintenance:**
-  * **Panel Depan:** Dinding kayu rata untuk pemasangan LCD 16x2, 3x tombol metal 16mm, 3x stop kontak Broco Inbow, dan stiker QRIS.
-  * **Panel Belakang (Engsel/Pintu):** Pintu belakang berengsel atau sekrup lepas-pasang untuk akses teknisi membuka/maintenance sirkuit ESP32, kabel 220V, dan sekring tanpa merusak panel depan.
-* **Layout Panel Depan (Vertikal):**
-  * **Kolom Kiri:** LCD 16x2 I2C (atas) -> 3x Tombol Metal 16mm (tengah) -> Stiker QRIS (bawah).
-  * **Kolom Kanan:** 3x Stop Kontak Broco 80x80mm tersusun vertikal dari Slot 1, Slot 2, hingga Slot 3.
-* **Metode Mounting Komponen Internal:**
-  * **Relay 4-Ch:** Spacer Kuningan M3 x 10mm (4 lubang bor di dasar box) untuk isolasi jalur tembaga PCB.
-  * **ESP32 DevKit:** Mini Breadboard (170 titik, 47x35mm) dengan perekat stiker busa bawaan / Expansion Shield.
-  * **Power Supply 5V:** Spacer M3 atau Double Tape 3M VHB.
-  * **Sensor PZEM-004T & DHT22:** Double Tape 3M VHB (DHT22 ditempatkan dekat lubang ventilasi).
-  * **LCD 16x2:** Cutout panel 71x26mm + 4x baut M3.
-  * **Tombol Metal:** 3x lubang bor Ø16mm.
-  * **Stop Kontak Broco:** 3x lubang bor/cutout bulat Ø60mm untuk body inbow.
+### Casing & Enclosure
+* **Material & Dimensi:** Plywood/Triplek 9–12 mm, dimensi `~220 x 300 x 100 mm` orientasi vertikal dengan akses panel belakang untuk maintenance.
+* **Layout Panel Depan:** Kolom kiri berisi LCD 16x2 (atas), 3 tombol metal 16mm (tengah), dan stiker QRIS (bawah); kolom kanan berisi 3 stop kontak Broco tersusun vertikal (Slot 1–3).
 
 ---
 
-## Pemetaan Pin GPIO ESP32 dan Panduan Wiring Fisik (Pin-to-Pin)
+## Pemetaan Pin GPIO ESP32
 
-> **Panduan Lengkap dan Terperinci:** Lihat dokumen khusus [**`docs/WIRING_GUIDE.md`**](docs/WIRING_GUIDE.md) untuk arsitektur Common Ground (WAGO), trik kabel estafet tombol metal, kelistrikan AC 220V, dan daftar komponen tambahan.
+> **Panduan Wiring Lengkap:** Lihat [**`docs/WIRING_GUIDE.md`**](docs/WIRING_GUIDE.md) untuk detail Common Ground (WAGO), sambungan tombol metal, jalur AC 220V, dan keselamatan perakitan.
 
-### Tabel Pin ESP32 DevKit V1 (30-Pin)
 | Komponen | Pin Modul | Pin ESP32 | Keterangan |
 |---|---|---|---|
-| **LCD 16x2 I2C** | SDA | `GPIO 21` | Jalur Data I2C |
-| | SCL | `GPIO 22` | Jalur Clock I2C |
-| **Relay 4-Channel** | IN1 (Slot 1) | `GPIO 23` | Kontrol Relay Stop Kontak 1 (Active-LOW) |
-| | IN2 (Slot 2) | `GPIO 19` | Kontrol Relay Stop Kontak 2 (Active-LOW) |
-| | IN3 (Slot 3) | `GPIO 18` | Kontrol Relay Stop Kontak 3 (Active-LOW) |
-| | IN4 (Spare) | `GPIO 26` | Cadangan Channel 4 (Active-LOW) |
-| **Sensor PZEM-004T** | RX | `GPIO 17` (TX2) | Komunikasi Serial UART (PZEM RX <- ESP32 TX2) |
-| | TX | `GPIO 16` (RX2) | Komunikasi Serial UART (PZEM TX -> ESP32 RX2) |
+| **LCD 16x2 I2C** | SDA / SCL | `GPIO 21` / `GPIO 22` | Jalur I2C Display (`0x27`) |
+| **Relay 4-Channel** | IN1 / IN2 / IN3 / IN4 | `GPIO 23` / `19` / `18` / `26` | Slot 1, 2, 3 & Spare (Active-LOW) |
+| **Sensor PZEM-004T** | TX / RX | `GPIO 16` (RX2) / `GPIO 17` (TX2) | Serial UART2 (9600 bps) |
 | **Sensor DHT22** | DATA / OUT | `GPIO 4` | 1-Wire Digital Suhu & Kelembaban |
-| **Tombol Metal 16mm** | Tombol 1 (NO) | `GPIO 27` | Input Tombol Slot 1 (Internal Pull-Up) |
-| | Tombol 2 (NO) | `GPIO 14` | Input Tombol Slot 2 (Internal Pull-Up) |
-| | Tombol 3 (NO) | `GPIO 12` | Input Tombol Slot 3 (Internal Pull-Up) |
-| **LED Ring Tombol** | LED Ring 1 (+) | `GPIO 32` | Indikator Lampu Slot 1 Aktif |
-| | LED Ring 2 (+) | `GPIO 33` | Indikator Lampu Slot 2 Aktif |
-| | LED Ring 3 (+) | `GPIO 25` | Indikator Lampu Slot 3 Aktif |
+| **Tombol Metal 16mm** | NO (Slot 1 / 2 / 3) | `GPIO 27` / `14` / `12` | Input Pull-Up Internal (Debounce 50 ms) |
+| **LED Ring Tombol** | LED+ (Slot 1 / 2 / 3) | `GPIO 32` / `33` / `25` | Indikator Status Slot |
 
-*Total Pin Terpakai: 15 pin dari 25+ pin GPIO tersedia.*
+*Total pin terpakai: 15 pin GPIO.*
 
 ---
 
-### Detail Wiring Setiap Komponen Fisik
+## Sistem Proteksi Otomatis & Analisis Finansial
 
-#### 1. Tombol Metal 16mm dengan LED Ring (5 Kaki / Terminal per Tombol)
-Setiap tombol memiliki 5 kaki di bagian belakang: `+` (Anoda LED), `-` (Katoda LED), `C / COM` (Common), `NO` (Normally Open), dan `NC` (Normally Closed, kosong).
-* **Tombol Slot 1:**
-  * `NO` -> **ESP32 GPIO 27**
-  * `C / COM` -> **GND Bersama**
-  * `+ (LED+)` -> **ESP32 GPIO 32**
-  * `- (LED-)` -> **GND Bersama**
-  * `NC` -> *Kosong*
-* **Tombol Slot 2:**
-  * `NO` -> **ESP32 GPIO 14**
-  * `C / COM` -> **GND Bersama**
-  * `+ (LED+)` -> **ESP32 GPIO 33**
-  * `- (LED-)` -> **GND Bersama**
-  * `NC` -> *Kosong*
-* **Tombol Slot 3:**
-  * `NO` -> **ESP32 GPIO 12**
-  * `C / COM` -> **GND Bersama**
-  * `+ (LED+)` -> **ESP32 GPIO 25**
-  * `- (LED-)` -> **GND Bersama**
-  * `NC` -> *Kosong*
-
-#### 2. Modul LCD 16x2 I2C (4 Pin)
-* `GND` -> **ESP32 GND**
-* `VCC` -> **PSU 5V / VIN**
-* `SDA` -> **ESP32 GPIO 21**
-* `SCL` -> **ESP32 GPIO 22**
-
-#### 3. Modul DHT22 Suhu & Kelembaban (3 Pin)
-* `VCC (+)` -> **ESP32 3.3V**
-* `GND (-)` -> **ESP32 GND**
-* `DATA / OUT` -> **ESP32 GPIO 4**
-
-#### 4. Sensor Daya PZEM-004T V3.0 (Logika DC & AC 220V)
-* **Sisi Logika DC (Pin Header 4-Pin):**
-  * `5V` -> **PSU 5V** (wajib 5V stabil untuk optocoupler internal)
-  * `GND` -> **ESP32 GND**
-  * `TX` -> **ESP32 GPIO 16 (RX2)**
-  * `RX` -> **ESP32 GPIO 17 (TX2)**
-* **Sisi AC 220V:**
-  * `L & N` -> Paralel ke Fasa & Netral PLN AC 220V
-  * `CT Port` -> 2 kabel dari koil donat CT (kabel Fasa PLN dimasukkan menembus lubang koil)
-
-#### 5. Modul Relay 4-Channel 5V Optocoupler (Active-LOW)
-* **Sisi Kontrol DC:**
-  * `VCC` -> **PSU 5V**
-  * `GND` -> **GND Bersama (PSU & ESP32)**
-  * `IN1` -> **ESP32 GPIO 23** (Slot 1)
-  * `IN2` -> **ESP32 GPIO 19** (Slot 2)
-  * `IN3` -> **ESP32 GPIO 18** (Slot 3)
-  * `IN4` -> **ESP32 GPIO 26** (Spare / Cadangan)
-* **Sisi Terminal AC 220V (Pemutus Beban Listrik):**
-  * `COM` Channel 1, 2, 3 -> Kabel Fasa (Coklat) dari PLN (setelah sekring & CT PZEM)
-  * `NO` Channel 1 -> Lubang Fasa Stop Kontak Broco Slot 1
-  * `NO` Channel 2 -> Lubang Fasa Stop Kontak Broco Slot 2
-  * `NO` Channel 3 -> Lubang Fasa Stop Kontak Broco Slot 3
-  * `NC` -> *Kosongkan*
-
----
-
-## Sistem Proteksi Otomatis (Closed-Loop Safety)
-
-| Skenario | Pemicu | Sensor Terlibat |
+### Proteksi Keselamatan (Closed-Loop Safety)
+| Skenario | Pemicu | Aksi Sistem |
 |---|---|---|
-| **Timer Habis** | Durasi waktu yang dibeli pengguna sudah berakhir | Logika timer ESP32 (`millis()`) |
-| **Peringatan Idle (Tanpa Beban)** | Perangkat tidak dicolokkan / dicabut saat aktif (Daya < 2.0W) | **Sensor PZEM-004T & Dashboard Operator** |
-| **Emergency Shutdown Suhu** | Suhu internal casing mencapai >= 42°C (Auto-Recovery < 37°C) | **Sensor DHT22** |
+| **Timer Habis** | Durasi sewa pengguna mencapai `00:00` | Relay mati otomatis, slot kembali ke `STANDBY` |
+| **Proteksi Termal Histeresis** | Suhu internal box `>= 42.0°C` (DHT22) | Seluruh relay diputus seketika (`PAUSED_OVERHEAT`), **sisa durasi sewa dibekukan**, lalu pulih otomatis (`AUTO RECOVERY`) ketika suhu turun `< 37.0°C` |
+| **Deteksi Perangkat Offline** | Steker utama tercabut / kehilangan daya | Broker EMQX menerbitkan payload **MQTT LWT** `OFFLINE` dan dashboard menandai perangkat offline seketika |
+| **Peringatan Tanpa Beban (Idle)** | Slot aktif dengan beban daya `< 2.0 W` (PZEM-004T) | Notifikasi visual status *idle / unplugged* pada dashboard operator |
+| **Emergency Shutdown** | Tombol darurat ditekan dari dashboard operator | Memutus seluruh relay secara bersamaan melalui perintah MQTT `EMERGENCY_STOP` |
 
----
-
-## Analisis Biaya dan Keuntungan (Fitur Dashboard)
-
-Sensor PZEM-004T mengukur kWh secara akumulatif, sehingga sistem dapat menghitung:
-* **Biaya Listrik PLN:** `kWh terpakai x Rp 1.444,70/kWh`
-* **Total Pendapatan:** Jumlah seluruh transaksi masuk
-* **Laba Bersih:** `Total Pendapatan - Total Biaya Listrik`
+### Analisis Biaya & Keuntungan (Dashboard Operator)
+Sensor PZEM-004T mengukur energi kumulatif (kWh) sehingga dashboard menghitung otomatis:
+* **Biaya Listrik PLN:** `kWh terpakai × Rp 1.444,70/kWh`
+* **Total Pendapatan:** Akumulasi seluruh transaksi QRIS terverifikasi
+* **Laba Bersih:** `Total Pendapatan − Estimasi Biaya Listrik PLN`
 
 ---
 
@@ -209,66 +165,50 @@ Sensor PZEM-004T mengukur kWh secara akumulatif, sehingga sistem dapat menghitun
 ```text
 smartplug-iot/
 ├── api/
-│   └── webhook.js                  # Vercel Serverless Webhook handler (Mayar QRIS -> MQTT + Firebase)
+│   └── webhook.js                  # Vercel Serverless Webhook (Mayar QRIS -> EMQX MQTT + Firebase RTDB)
 ├── docs/
 │   ├── diagrams/                   # Diagram arsitektur, sequence, dan state machine interaktif (HTML)
+│   ├── INTEGRATION_LOG_AND_TROUBLESHOOTING.md
 │   ├── PANDUAN_LOCAL_SERVER.md     # Panduan menjalankan Laravel dashboard & Cloudflare Tunnel
-│   ├── PRESENTASI_FINAL_RANOVA.md  # Materi presentasi akhir proyek
-│   ├── SYSTEM_AUDIT_REPORT.md      # Laporan audit operasional sistem
-│   ├── SYSTEM_LOGIC.md             # Dokumentasi state machine & logika proteksi
-│   ├── WIRING_GUIDE.md             # Panduan lengkap perakitan & kelistrikan
+│   ├── PRESENTASI_FINAL_RANOVA.md  # Outline materi presentasi final (11 slide)
 │   ├── RANOVA QRIS.png             # Master QRIS merchant Mayar
-│   └── Title Logo.png              # Aset logo presentasi
+│   ├── SYSTEM_AUDIT_REPORT.md      # Laporan audit operasional sistem
+│   ├── SYSTEM_LOGIC.md             # Dokumentasi state machine & aturan proteksi
+│   ├── Title Logo.png              # Aset logo presentasi
+│   └── WIRING_GUIDE.md             # Panduan lengkap perakitan & kelistrikan
 ├── firmware/
-│   └── smartplug_3slot/            # Firmware utama ESP32 (FreeRTOS Dual-Core + MQTT TLS + Firebase fallback)
-├── ranova-dashboard/               # Web Dashboard Operator (Laravel 11, MySQL, MQTT.js, Offline-First assets)
-├── web/                            # Landing page portofolio GitHub Pages
-├── index.html                      # Redirect entry point GitHub Pages
-├── package.json                    # Konfigurasi dependencies Vercel Webhook
+│   └── smartplug_3slot/            # Firmware final ESP32 (FreeRTOS Dual-Core + Full-MQTT + Firebase fallback)
+├── ranova-dashboard/               # Web Dashboard Operator (Laravel 13, MySQL, MQTT.js, aset offline-first)
+├── web/                            # Landing page portofolio & simulasi interaktif (GitHub Pages)
+├── index.html                      # Entry point redirect ke web/ untuk GitHub Pages
+├── package.json                    # Dependencies Node.js untuk Vercel Webhook
 └── ranova.bat                      # Launcher interaktif server lokal & Cloudflare Tunnel
 ```
 
-Untuk panduan menjalankan Web Dashboard Operator di lokal atau melalui Cloudflare Tunnel, lihat [**`docs/PANDUAN_LOCAL_SERVER.md`**](docs/PANDUAN_LOCAL_SERVER.md) atau jalankan [`ranova.bat`](ranova.bat).
+Untuk panduan menjalankan Web Dashboard Operator secara lokal maupun online via Cloudflare Tunnel, lihat [**`docs/PANDUAN_LOCAL_SERVER.md`**](docs/PANDUAN_LOCAL_SERVER.md) atau jalankan [`ranova.bat`](ranova.bat).
 
 ---
 
-## Roadmap Progres — SELESAI 100%
+## Roadmap Pelaksanaan Proyek — SELESAI 100%
 
-- [x] **Fase 1: Riset, Desain Sistem dan Pemetaan Protokol (SELESAI)**
-  - [x] Finalisasi arsitektur sistem dan integrasi pembayaran QRIS.
-  - [x] Finalisasi spesifikasi hardware: 2 sensor (PZEM-004T + DHT22), relay 4-ch, 3 tombol metal 16mm LED ring.
-  - [x] Pemetaan 6 protokol komunikasi untuk MK IoT dan Ubiquitous Computing.
-  - [x] Landing page portofolio dan registrasi merchant aktif (`https://raintyaa.github.io/smartplug-iot/`).
-- [x] **Fase 2: Setup Cloud Database (Firebase), Simulasi Wokwi dan Integrasi Webhook (SELESAI)**
-  - [x] Setup project Firebase Realtime Database dan skema data JSON.
-  - [x] Integrasi Webhook Mayar QRIS -> Vercel Serverless Function -> Firebase (teruji sukses end-to-end).
-  - [x] Pembuatan virtual prototype firmware di simulator Wokwi dan PlatformIO VS Code (ESP32 + WiFi + LCD + Relay 4-ch + DHT22 + PZEM-004T).
-  - [x] Finalisasi UX LCD: notifikasi transaksi sukses transien (3,5 detik) lalu kembali Standby, countdown dan telemetri multi-slot terpusat ke Web Dashboard.
-  - [x] Pembelian komponen hardware online sesuai BOM dan Enclosure (WAGO PCT-215, NYA-F 1.5mm², Steker Dutron, Stop Kontak Broco, Relay 4-ch, Tombol Metal 16mm).
-- [x] **Fase 3: Pengujian Hardware Bertahap (Incremental Bring-up) — SELESAI 100%**
-  - [x] **Tes 1A:** I2C Scanner dan Kontrol Backlight LCD 16x2 terverifikasi pada alamat `0x27`.
-  - [x] **Tes 1B:** Tombol Metal 16mm dan LED Ring Slot 1 (`GPIO 27` dan `GPIO 32`) teruji sukses responsif 100%.
-  - [x] **Tes 1C:** Modul Relay 4-Channel (Channel 1 `GPIO 23` Active-LOW) terintegrasi dengan Tombol 1 dan LED Ring.
-  - [x] Dokumentasi solusi isolasi pin `NC` tombol dan arsitektur distribusi daya Common Ground (WAGO Connector).
-  - [x] **Tahap 2:** Uji End-to-End Single-Slot Fisik ke Cloud (ESP32 + WiFi + Firebase + Webhook QRIS Mayar) — **SUKSES 100%**!
-  - [x] **Tahap 3:** Uji Kelistrikan AC 220V pada Stop Kontak Broco Slot 1 (Beban nyata: charger laptop) — **SUKSES 100%**!
-  - [x] **Tahap 4:** Pengujian Sensor Suhu DHT22 (GPIO 4) dan Sensor Daya PZEM-004T (UART GPIO 16/17) — **SELESAI 100%**.
-  - [x] **Tahap 4B:** Uji Terpadu 1 Slot + PZEM + DHT22 + LCD 16x2 + Relay + Tombol Metal + Mayar Webhook — **SELESAI 100%**.
-  - [x] **Tahap 5:** Replikasi pengujian untuk 3 Slot (3 Tombol, 3 Relay, 3 Stop Kontak via WAGO Connector) — **SUKSES TERUJI SECARA SIMULTAN**!
-- [x] **Fase 4: Integrasi Full System, Hybrid MQTT Telemetry, Payment Trigger dan Safety — SELESAI 100%**
-  - [x] Arsitektur Hybrid Full-MQTT (EMQX Cloud TLS/WSS) dengan dual-path Firebase RTDB fallback dan FreeRTOS dual-core UI task.
-  - [x] Implementasi logika *Early Stop* instan via software debounce 50 ms & edge detection yang kebal gangguan EMI.
-  - [x] Implementasi sistem proteksi keselamatan termal **Thermal Hysteresis** (Emergency Pause $T \ge 42^\circ\text{C}$ dengan pembekuan durasi sewa dan Auto-Recovery $T < 37^\circ\text{C}$).
-  - [x] Optimasi tampilan LCD 16x2: Telemetri daya PZEM-004T bersih ($V, A, W$) saat slot aktif dan live cooling alert saat overheat.
-- [x] **Fase 5: Pembuatan Realtime Hardware Web Dashboard (Laravel Operator) — SELESAI 100%**
-  - [x] Web Dashboard Operator Laravel (`ranova-dashboard`) dengan MySQL + EMQX WebSocket + Firebase RTDB.
-  - [x] UI Realtime Telemetri Stop Kontak, Sensor PZEM, Sensor DHT22, dan aset lokal (*offline-first*).
-  - [x] Panel Log Transaksi, Countdown Timer, Kontrol Manual Bypass/Stop, Emergency Cutoff, dan Laporan Laba Bersih.
-  - [x] Sinkronisasi Dynamic Rental Pricing ke Firebase dan Webhook Vercel.
-- [x] **Fase 6: Fabrikasi Casing dan Final Assembly — SELESAI 100%**
-  - [x] Perakitan komponen ke dalam casing enclosure stasiun pengisian daya.
-  - [x] Finishing wiring jalur AC 220V + sekring pengaman 5A/10A.
-  - [x] Full system stress test dan demonstrasi akhir.
-- [x] **Fase 7: Dokumentasi Akhir dan Presentasi Proyek — SELESAI 100%**
-  - [x] Penyusunan laporan akhir dan dokumentasi teknis lengkap pada direktori `docs/`.
-  - [x] Penyelesaian materi presentasi final dan demonstrasi sistem terintegrasi.
+- [x] **Fase 1: Riset, Perancangan Arsitektur & Landing Page Portofolio**
+  - [x] Finalisasi desain sistem 3-slot Smart Plug berbayar QRIS dan spesifikasi hardware (ESP32, PZEM-004T, DHT22, Relay 4-Ch, 3 Tombol Metal LED Ring, LCD 16x2).
+  - [x] Pembuatan dan publikasi landing page portofolio & registrasi merchant di GitHub Pages (`https://raintyaa.github.io/smartplug-iot/`).
+- [x] **Fase 2: Infrastruktur Cloud, Webhook QRIS & Simulasi**
+  - [x] Setup Firebase Realtime Database, broker EMQX Cloud Serverless, serta integrasi Mayar QRIS -> Vercel Serverless Webhook (`api/webhook.js`).
+  - [x] Simulasi awal logika multi-slot dan pengadaan komponen hardware sesuai BOM.
+- [x] **Fase 3: Pengujian Hardware Bertahap (Incremental Bring-Up)**
+  - [x] Verifikasi LCD 16x2 I2C (`0x27`), tombol metal 16mm + LED ring, relay Active-LOW, sensor DHT22, sensor PZEM-004T, serta uji beban AC 220V nyata (charger laptop).
+  - [x] Uji terpadu 3 slot berjalan simultan dengan transaksi QRIS nyata.
+- [x] **Fase 4: Firmware Produksi Hybrid Full-MQTT & Proteksi Keselamatan**
+  - [x] Implementasi FreeRTOS dual-core pada `smartplug_3slot.ino` (Core 0 UI & debounce 50 ms; Core 1 MQTT TLS, sensor, timer, dan fallback Firebase).
+  - [x] Implementasi proteksi termal histeresis (`>= 42°C` pause & bekukan durasi, `< 37°C` auto-recovery), MQTT LWT deteksi offline, dan mode admin bypass kontinu.
+- [x] **Fase 5: Web Dashboard Operator Laravel (Offline-First) & Cloudflare Tunnel**
+  - [x] Pembangunan aplikasi dashboard operator Laravel 13 + MySQL (`ranova-dashboard`) lengkap dengan login operator, telemetri MQTT WebSocket, grafik sensor, riwayat transaksi, laporan finansial laba bersih, dan pengaturan tarif dinamis.
+  - [x] Lokalisasi seluruh aset frontend (`Tailwind CSS`, `Font Awesome`, `Chart.js`, `MQTT.js`, font lokal) ke `public/vendor/` serta integrasi launcher `ranova.bat` dengan Cloudflare Tunnel.
+- [x] **Fase 6: Perakitan Enclosure & Pengujian Sistem Menyeluruh**
+  - [x] Perakitan seluruh modul dan jalur AC 220V + pengaman sekring ke dalam casing enclosure kayu vertikal.
+  - [x] Verifikasi operasional end-to-end seluruh fitur hardware, webhook, dan dashboard operator.
+- [x] **Fase 7: Dokumentasi Teknis, Diagram Interaktif & Presentasi Final**
+  - [x] Penyusunan dokumentasi teknis dan diagram interaktif Archify pada direktori `docs/`.
+  - [x] Penyusunan materi presentasi final (PPT 11 slide) dan demonstrasi proyek akhir mata kuliah Internet of Things.
