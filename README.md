@@ -64,7 +64,7 @@ Sistem menggunakan **Mayar Payment Gateway (Mayar.id)** sebagai infrastruktur ut
   * Fungsi: Monitoring konsumsi daya total stasiun, analisis biaya listrik PLN, dan deteksi kondisi tanpa beban (*idle / unplugged*) dengan notifikasi visual di web dashboard operator.
 * **Sensor 2 (Suhu & Kelembaban):** **DHT22 Modul 3-Pin** (Built-in Pull-Up Resistor)
   * Mengukur: Suhu (°C) dan Kelembaban (%)
-  * Fungsi: Proteksi keselamatan terhadap overheating di dalam casing (emergency shutdown jika suhu > 50°C)
+  * Fungsi: Proteksi keselamatan terhadap overheating di dalam casing (emergency shutdown jika suhu >= 42°C dengan auto-recovery < 37°C)
 * **Antarmuka Tombol & Indikator:** 3 unit **Metal Push Button 16mm Self-Reset (Momentary) 5V LED Ring** (Tombol fisik dan lampu status terintegrasi menjadi satu unit per stop kontak)
 * **Display Lokal:** Modul LCD 16x2 Karakter dengan I2C Backpack tersolder (PCFL8574)
 * **Catu Daya DC:** Switching Power Supply 5V (3A - 5A)
@@ -191,20 +191,48 @@ Setiap tombol memiliki 5 kaki di bagian belakang: `+` (Anoda LED), `-` (Katoda L
 |---|---|---|
 | **Timer Habis** | Durasi waktu yang dibeli pengguna sudah berakhir | Logika timer ESP32 (`millis()`) |
 | **Peringatan Idle (Tanpa Beban)** | Perangkat tidak dicolokkan / dicabut saat aktif (Daya < 2.0W) | **Sensor PZEM-004T & Dashboard Operator** |
-| **Emergency Shutdown Suhu** | Suhu internal casing melebihi 50°C | **Sensor DHT22** |
+| **Emergency Shutdown Suhu** | Suhu internal casing mencapai >= 42°C (Auto-Recovery < 37°C) | **Sensor DHT22** |
 
 ---
 
 ## Analisis Biaya dan Keuntungan (Fitur Dashboard)
 
 Sensor PZEM-004T mengukur kWh secara akumulatif, sehingga sistem dapat menghitung:
-* **Biaya Listrik PLN:** `kWh terpakai x Rp 1.444/kWh`
+* **Biaya Listrik PLN:** `kWh terpakai x Rp 1.444,70/kWh`
 * **Total Pendapatan:** Jumlah seluruh transaksi masuk
 * **Laba Bersih:** `Total Pendapatan - Total Biaya Listrik`
 
 ---
 
-## Roadmap Progres (14 Minggu)
+## Struktur Direktori Repository
+
+```text
+smartplug-iot/
+├── api/
+│   └── webhook.js                  # Vercel Serverless Webhook handler (Mayar QRIS -> MQTT + Firebase)
+├── docs/
+│   ├── diagrams/                   # Diagram arsitektur, sequence, dan state machine interaktif (HTML)
+│   ├── PANDUAN_LOCAL_SERVER.md     # Panduan menjalankan Laravel dashboard & Cloudflare Tunnel
+│   ├── PRESENTASI_FINAL_RANOVA.md  # Materi presentasi akhir proyek
+│   ├── SYSTEM_AUDIT_REPORT.md      # Laporan audit operasional sistem
+│   ├── SYSTEM_LOGIC.md             # Dokumentasi state machine & logika proteksi
+│   ├── WIRING_GUIDE.md             # Panduan lengkap perakitan & kelistrikan
+│   ├── RANOVA QRIS.png             # Master QRIS merchant Mayar
+│   └── Title Logo.png              # Aset logo presentasi
+├── firmware/
+│   └── smartplug_3slot/            # Firmware utama ESP32 (FreeRTOS Dual-Core + MQTT TLS + Firebase fallback)
+├── ranova-dashboard/               # Web Dashboard Operator (Laravel 11, MySQL, MQTT.js, Offline-First assets)
+├── web/                            # Landing page portofolio GitHub Pages
+├── index.html                      # Redirect entry point GitHub Pages
+├── package.json                    # Konfigurasi dependencies Vercel Webhook
+└── ranova.bat                      # Launcher interaktif server lokal & Cloudflare Tunnel
+```
+
+Untuk panduan menjalankan Web Dashboard Operator di lokal atau melalui Cloudflare Tunnel, lihat [**`docs/PANDUAN_LOCAL_SERVER.md`**](docs/PANDUAN_LOCAL_SERVER.md) atau jalankan [`ranova.bat`](ranova.bat).
+
+---
+
+## Roadmap Progres — SELESAI 100%
 
 - [x] **Fase 1: Riset, Desain Sistem dan Pemetaan Protokol (SELESAI)**
   - [x] Finalisasi arsitektur sistem dan integrasi pembayaran QRIS.
@@ -215,7 +243,7 @@ Sensor PZEM-004T mengukur kWh secara akumulatif, sehingga sistem dapat menghitun
   - [x] Setup project Firebase Realtime Database dan skema data JSON.
   - [x] Integrasi Webhook Mayar QRIS -> Vercel Serverless Function -> Firebase (teruji sukses end-to-end).
   - [x] Pembuatan virtual prototype firmware di simulator Wokwi dan PlatformIO VS Code (ESP32 + WiFi + LCD + Relay 4-ch + DHT22 + PZEM-004T).
-  - [x] Finalisasi UX LCD: notifikasi transaksi sukses transien (4 detik) lalu kembali Standby, countdown dan telemetri multi-slot terpusat ke Web Dashboard.
+  - [x] Finalisasi UX LCD: notifikasi transaksi sukses transien (3,5 detik) lalu kembali Standby, countdown dan telemetri multi-slot terpusat ke Web Dashboard.
   - [x] Pembelian komponen hardware online sesuai BOM dan Enclosure (WAGO PCT-215, NYA-F 1.5mm², Steker Dutron, Stop Kontak Broco, Relay 4-ch, Tombol Metal 16mm).
 - [x] **Fase 3: Pengujian Hardware Bertahap (Incremental Bring-up) — SELESAI 100%**
   - [x] **Tes 1A:** I2C Scanner dan Kontrol Backlight LCD 16x2 terverifikasi pada alamat `0x27`.
@@ -224,23 +252,23 @@ Sensor PZEM-004T mengukur kWh secara akumulatif, sehingga sistem dapat menghitun
   - [x] Dokumentasi solusi isolasi pin `NC` tombol dan arsitektur distribusi daya Common Ground (WAGO Connector).
   - [x] **Tahap 2:** Uji End-to-End Single-Slot Fisik ke Cloud (ESP32 + WiFi + Firebase + Webhook QRIS Mayar) — **SUKSES 100%**!
   - [x] **Tahap 3:** Uji Kelistrikan AC 220V pada Stop Kontak Broco Slot 1 (Beban nyata: charger laptop) — **SUKSES 100%**!
-  - [x] **Tahap 4:** Pengujian Sensor Suhu DHT22 (GPIO 4) dan Sensor Daya PZEM-004T (UART GPIO 16/17) [SELESAI 100%].
-  - [x] **Tahap 4B:** Uji Terpadu 1 Slot + PZEM + DHT22 + LCD 16x2 + Relay + Tombol Metal + Mayar Webhook (Tes 3) [SELESAI 100%].
+  - [x] **Tahap 4:** Pengujian Sensor Suhu DHT22 (GPIO 4) dan Sensor Daya PZEM-004T (UART GPIO 16/17) — **SELESAI 100%**.
+  - [x] **Tahap 4B:** Uji Terpadu 1 Slot + PZEM + DHT22 + LCD 16x2 + Relay + Tombol Metal + Mayar Webhook — **SELESAI 100%**.
   - [x] **Tahap 5:** Replikasi pengujian untuk 3 Slot (3 Tombol, 3 Relay, 3 Stop Kontak via WAGO Connector) — **SUKSES TERUJI SECARA SIMULTAN**!
-- [x] **Fase 4: Integrasi Full System ke Cloud, Payment Trigger dan Safety — SELESAI 100%**
-  - [x] ESP32 membaca trigger status ON/OFF dan durasi dari Firebase secara realtime (Dual-Node sync dan Batch Polling `/slots.json`).
-  - [x] Implementasi logika *Early Stop* instan (0 ms delay) via **Hardware Interrupts (`attachInterrupt` mode `FALLING`)** dan *Falling Edge Detection*.
-  - [x] Implementasi sistem proteksi keselamatan termal **Thermal Hysteresis** (Emergency Stop $T \ge 50^\circ\text{C}$ dan Auto-Recovery $T < 40^\circ\text{C}$).
+- [x] **Fase 4: Integrasi Full System, Hybrid MQTT Telemetry, Payment Trigger dan Safety — SELESAI 100%**
+  - [x] Arsitektur Hybrid Full-MQTT (EMQX Cloud TLS/WSS) dengan dual-path Firebase RTDB fallback dan FreeRTOS dual-core UI task.
+  - [x] Implementasi logika *Early Stop* instan via software debounce 50 ms & edge detection yang kebal gangguan EMI.
+  - [x] Implementasi sistem proteksi keselamatan termal **Thermal Hysteresis** (Emergency Pause $T \ge 42^\circ\text{C}$ dengan pembekuan durasi sewa dan Auto-Recovery $T < 37^\circ\text{C}$).
   - [x] Optimasi tampilan LCD 16x2: Telemetri daya PZEM-004T bersih ($V, A, W$) saat slot aktif dan live cooling alert saat overheat.
 - [x] **Fase 5: Pembuatan Realtime Hardware Web Dashboard (Laravel Operator) — SELESAI 100%**
-  - [x] Web Dashboard Operator Laravel (`ranova-dashboard`) dengan MySQL + Firebase RTDB.
-  - [x] UI Realtime Telemetri Stop Kontak, Sensor PZEM dan Sensor DHT22.
-  - [x] Panel Log Transaksi, Countdown Timer, Kontrol Manual Stop, Emergency Cutoff, dan Laporan Laba Bersih.
+  - [x] Web Dashboard Operator Laravel (`ranova-dashboard`) dengan MySQL + EMQX WebSocket + Firebase RTDB.
+  - [x] UI Realtime Telemetri Stop Kontak, Sensor PZEM, Sensor DHT22, dan aset lokal (*offline-first*).
+  - [x] Panel Log Transaksi, Countdown Timer, Kontrol Manual Bypass/Stop, Emergency Cutoff, dan Laporan Laba Bersih.
   - [x] Sinkronisasi Dynamic Rental Pricing ke Firebase dan Webhook Vercel.
-- [ ] **Fase 6: Fabrikasi Casing dan Final Assembly (SEDANG BERJALAN)**
-  - [ ] Perakitan komponen ke dalam casing enclosure stasiun pengisian daya.
-  - [ ] Finishing wiring jalur AC 220V + sekring pengaman 5A/10A.
-  - [ ] Full system stress test dan demonstrasi akhir.
-- [ ] **Fase 7: Dokumentasi Akhir dan Pameran Dies Natalis**
-  - [ ] Penyusunan laporan akhir untuk MK IoT dan Ubiquitous Computing.
-  - [ ] Persiapan materi presentasi dan demo stan pameran.
+- [x] **Fase 6: Fabrikasi Casing dan Final Assembly — SELESAI 100%**
+  - [x] Perakitan komponen ke dalam casing enclosure stasiun pengisian daya.
+  - [x] Finishing wiring jalur AC 220V + sekring pengaman 5A/10A.
+  - [x] Full system stress test dan demonstrasi akhir.
+- [x] **Fase 7: Dokumentasi Akhir dan Presentasi Proyek — SELESAI 100%**
+  - [x] Penyusunan laporan akhir dan dokumentasi teknis lengkap pada direktori `docs/`.
+  - [x] Penyelesaian materi presentasi final dan demonstrasi sistem terintegrasi.
