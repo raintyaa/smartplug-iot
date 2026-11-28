@@ -4,8 +4,8 @@
 <link rel="shortcut icon" href="{{ asset('favicon.ico') }}">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 
-<!-- Tailwind CSS CDN -->
-<script src="https://cdn.tailwindcss.com"></script>
+<!-- Tailwind CSS (Local Offline-First) -->
+<script src="{{ asset('vendor/tailwind/tailwind.js') }}"></script>
 <script>
     tailwind.config = {
         darkMode: 'class',
@@ -35,13 +35,11 @@
     }
 </script>
 
-<!-- Google Fonts: Inter & JetBrains Mono -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- Google Fonts: Inter & JetBrains Mono (Local Offline-First) -->
+<link rel="stylesheet" href="{{ asset('vendor/fonts/fonts.css') }}">
 
-<!-- Font Awesome Icons -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<!-- Font Awesome Icons (Local Offline-First) -->
+<link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}">
 
 <style>
     body { font-family: 'Inter', sans-serif; background-color: #0A0A0D; }

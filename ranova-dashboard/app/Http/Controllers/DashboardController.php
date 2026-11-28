@@ -27,25 +27,24 @@ class DashboardController extends Controller
         $sensorUpdatedAt = (int) ($data['sensors']['updated_at'] ?? 0);
 
         // 1. Jika updated_at adalah Unix Epoch valid (> 1700000000)
+        // ESP32 mengirim telemetri tiap 3-6 detik. Jika tidak ada update dalam 45 detik, perangkat pasti mati/putus.
         if ($sensorUpdatedAt > 1700000000) {
-            if ((now()->timestamp - $sensorUpdatedAt) <= 75) {
-                return true;
-            }
+            return (now()->timestamp - $sensorUpdatedAt) <= 45;
         }
 
         // 2. Jika ESP32 belum sync NTP (uptime seconds) atau nilai updated_at 0:
-        // Cek apakah ada telemetri PZEM atau DHT22 yang baru tersimpan di MySQL dalam 75 detik terakhir
+        // Cek apakah ada telemetri PZEM atau DHT22 yang baru tersimpan di MySQL dalam 45 detik terakhir
         $latestPower = PowerReading::latest('recorded_at')->first();
-        if ($latestPower && $latestPower->recorded_at && $latestPower->recorded_at->diffInSeconds(now()) <= 75) {
+        if ($latestPower && $latestPower->recorded_at && $latestPower->recorded_at->diffInSeconds(now()) <= 45) {
             return true;
         }
 
         $latestTemp = TemperatureReading::latest('recorded_at')->first();
-        if ($latestTemp && $latestTemp->recorded_at && $latestTemp->recorded_at->diffInSeconds(now()) <= 75) {
+        if ($latestTemp && $latestTemp->recorded_at && $latestTemp->recorded_at->diffInSeconds(now()) <= 45) {
             return true;
         }
 
-        // 3. Fallback: cek cache heartbeat dari ingest API / sensor updates
+        // 3. Fallback: cek cache heartbeat dari ingest API khusus
         return (bool) cache()->get('esp32_last_heartbeat', false);
     }
 
@@ -123,7 +122,6 @@ class DashboardController extends Controller
         // Rekam data sensor ke database lokal hanya jika ESP32 online
         if ($isEsp32Online && !empty($data['sensors'])) {
             $this->firebase->recordSensorReadings($data['sensors']);
-            cache()->put('esp32_last_heartbeat', true, 75);
         }
 
         // Ambil data sensor terbaru dari database

@@ -3,9 +3,9 @@
 <head>
     <title>@yield('title', 'Dashboard') | Smart Plug System</title>
     @include('layouts.head')
-    <!-- Chart.js & MQTT.js (deferred for non-blocking first paint, MQTT global for status badges) -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-    <script src="https://unpkg.com/mqtt@5.3.5/dist/mqtt.min.js"></script>
+    <!-- Chart.js & MQTT.js (Local Offline-First) -->
+    <script src="{{ asset('vendor/chartjs/chart.min.js') }}" defer></script>
+    <script src="{{ asset('vendor/mqtt/mqtt.min.js') }}"></script>
     @stack('styles')
 </head>
 <body class="h-full flex overflow-hidden bg-base text-neutral-200 antialiased selection:bg-mint/30">
