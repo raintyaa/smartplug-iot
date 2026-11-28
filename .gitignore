@@ -79,7 +79,6 @@ dist/
 *.swp
 *.swo
 *~
-getData()
 
 # 9. Vercel & Deployment
 .vercel
@@ -94,16 +93,10 @@ ehthumbs.db
 Thumbs.db
 desktop.ini
 
-# 11. Local Documents, Raw Assets & Maintenance Scripts (Excluded from Git)
+# 11. Local Documents, Raw Assets & Binaries (Excluded from Git)
 *.docx
 *.doc
 *.pptx
 *.mp4
-dokumentasi/
-Tampilan 1.jpeg
-Logo Fix.png
-reset_firebase.ps1
-
-
-cloudflared.exe
 *.exe
+dokumentasi/
